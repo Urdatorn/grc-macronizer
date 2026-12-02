@@ -75,7 +75,7 @@ class Text:
     NB: The user shouldn't have to deal with this class; it is to be used *internally* by the interfacing Macronizer class.
     '''
 
-    def __init__(self, text, genre='prose', doc_from_file=True, custom_doc="", debug=False, lowercase=False):
+    def __init__(self, text, genre='attic', doc_from_file=True, custom_doc="", debug=False, lowercase=False):
         
         # -- Prepare the text for odyCy --
 

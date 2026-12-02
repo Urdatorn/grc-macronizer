@@ -102,6 +102,24 @@ def mark_crasis(token):
     return _CRASIS_RE.sub(r'\1\2_', token)
 
 
+GENRES = ('attic', 'epic')
+
+
+def check_genre(genre):
+    """
+    Return the canonical genre name. 'prose' (the old default) is accepted as an alias of 'attic'.
+
+    >>> check_genre('prose')
+    'attic'
+    >>> check_genre('epic')
+    'epic'
+    """
+    genre = 'attic' if genre == 'prose' else genre
+    if genre not in GENRES:
+        raise ValueError(f"genre must be one of {GENRES} (or 'prose' = 'attic'), not {genre!r}")
+    return genre
+
+
 class Macronizer:
     def __init__(self, 
                  macronize_everything=True,
@@ -167,8 +185,13 @@ class Macronizer:
 
         return macronized
 
-    def macronize(self, text, genre='prose', diagnostics_tag=None):
+    def macronize(self, text, genre='attic', diagnostics_tag=None):
         """
+        genre: 'attic' (default) or 'epic'. 'prose', the old default, is an alias of 'attic'.
+        So far 'epic' only adds the epic stop list (stop_list_epic.py). The lexical modules still
+        return Attic quantities (e.g. κα^λός, where epic has κα_λός): making 'epic' change vowel
+        lengths needs the Wiktionary data sorted by dialect. TODO.
+
         Macronization is a modular and recursive process comprised of the following 13 steps, 
         with the high-trust db modules first, then the algorithmic modules, the recursive ones and finally the hypotactic db module:
             
@@ -205,6 +228,7 @@ class Macronizer:
         hold this call's totals.
         """
 
+        genre = check_genre(genre)
         text_object = Text(text, genre, doc_from_file=self.doc_from_file, debug=self.debug, custom_doc=self.custom_doc) # lowercase only the output (see the return), since lowercased input hides proper names from odyCy and the dbs
         token_lemma_pos_morph = text_object.token_lemma_pos_morph # format: [[orth, token.lemma_, token.pos_, token.morph], ...]
 
