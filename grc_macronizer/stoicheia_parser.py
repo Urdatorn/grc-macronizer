@@ -75,7 +75,15 @@ def _load():
             sys.path.insert(0, local)
         from processing_char_bert_joint import CharBertJointProcessor
         _device = "cuda" if torch.cuda.is_available() else "cpu"
-        _model = AutoModel.from_pretrained(REPO, trust_remote_code=True).to(_device).eval()
+        # from_config + load_state_dict rather than from_pretrained: older transformers
+        # (e.g. 4.41, odyCy's pin) fail on this checkpoint's safetensors metadata
+        from huggingface_hub import hf_hub_download
+        from safetensors.torch import load_file
+        from transformers import AutoConfig
+        config = AutoConfig.from_pretrained(REPO, trust_remote_code=True)
+        _model = AutoModel.from_config(config, trust_remote_code=True)
+        _model.load_state_dict(load_file(hf_hub_download(REPO, "model.safetensors")), strict=True)
+        _model = _model.to(_device).eval()
         _proc = CharBertJointProcessor.from_pretrained(local)
     return _model, _proc, _device
 
