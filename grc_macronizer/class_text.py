@@ -1,6 +1,7 @@
 import logging
 from pathlib import Path
 import re
+from types import SimpleNamespace
 from tqdm import tqdm
 import warnings
 
@@ -176,7 +177,23 @@ class Text:
         token_lemma_pos_morph = []
         token_sentence_indices = [] # for each entry of token_lemma_pos_morph, the index of its doc (sentence)
         for doc_idx, doc in enumerate(tqdm(docs, desc="Extracting words to macronize from the odyCy docs", leave=False)): # don't worry, pipe() returns docs in the right order
-            for token in doc:
+            # odyCy splits some crasis forms in two (κἀγώ -> κἀ + γώ). Neither piece is a word of
+            # the text, so both would be dropped below; rejoin them, with the second piece's
+            # lemma, POS and morph (κἀγώ: ἐγώ).
+            joined, skip = {}, set()
+            for i in range(len(doc) - 1):
+                a, b = doc[i], doc[i + 1]
+                if (i not in skip and not a.whitespace_ and a.text not in diagnostic_word_list
+                        and a.text + b.text in diagnostic_word_list):
+                    joined[i] = (a.text + b.text, b)
+                    skip.add(i + 1)
+            for i, token in enumerate(doc):
+                if i in skip:
+                    continue
+                if i in joined:
+                    text, host = joined[i]
+                    logging.debug(f"Rejoined odyCy split: {token.text} + {host.text} -> {text}")
+                    token = SimpleNamespace(text=text, lemma_=host.lemma_, pos_=host.pos_, morph=host.morph)
                 logging.debug(f"Considering token: {token.text}\tLemma: {token.lemma_}\tPOS: {token.pos_}\tMorph: {token.morph}")
                 if token.text == 'ἂν' or token.text == 'ἄν':
                     an = token.text
