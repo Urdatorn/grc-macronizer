@@ -84,6 +84,24 @@ with hypotactic_path.open("rb") as f:
 # --- Main class ---  #
 #######################
 
+# Crasis: a coronis on the second letter (κἀγώ, τἀπί, χἄμα, θἀτέρου) marks a vowel contracted
+# across a word boundary, and a contracted vowel is long. The breathing sign never sits on a
+# non-initial vowel otherwise, so the pattern is unambiguous.
+_CRASIS_RE = re.compile(r'^([κτχθΚΤΧΘ])([ἀἄἂἈἌἊ])[\^_]?')
+
+
+def mark_crasis(token):
+    """
+    >>> mark_crasis('κἀγώ')
+    'κἀ_γώ'
+    >>> mark_crasis('τἀ^πὶ')
+    'τἀ_πὶ'
+    >>> mark_crasis('καλά')
+    'καλά'
+    """
+    return _CRASIS_RE.sub(r'\1\2_', token)
+
+
 class Macronizer:
     def __init__(self, 
                  macronize_everything=True,
@@ -248,7 +266,7 @@ class Macronizer:
             else:
                 logging.debug(f'🔄 Macronizing: {token} ({lemma}, {pos}, {morph})')
 
-            macronized_token = token
+            macronized_token = mark_crasis(token)
 
             ### CUSTOM OVERRIDING ###
 
@@ -763,6 +781,7 @@ class Macronizer:
                 result = restored
             else:
                 result = macronization_modules(token, lemma, pos, morph)
+            result = mark_crasis(result) # no later module may overwrite the long crasis vowel
             result = re.sub(r"'[\^_]", "'", result) # a mark after an elision apostrophe belongs to the elided vowel
             left = count_dichrona_in_open_syllables(result)
             if left > 0:
