@@ -76,7 +76,7 @@ class Text:
     NB: The user shouldn't have to deal with this class; it is to be used *internally* by the interfacing Macronizer class.
     '''
 
-    def __init__(self, text, genre='prose', doc_from_file=True, custom_doc="", debug=False, lowercase=False):
+    def __init__(self, text, genre='prose', doc_from_file=True, custom_doc="", debug=False, lowercase=False, parser='odycy'):
         
         # -- Prepare the text for odyCy --
 
@@ -145,6 +145,8 @@ class Text:
         else:
             filename = f"{sentence_list[0].split()[0]}-{hash_value}.spacy"
 
+        if parser == 'stoicheia':
+            filename = 'stoicheia-' + filename # never mix cached docs of the two parsers
         output_file_name = odycy_docs_dir / filename
 
         docs = []
@@ -153,8 +155,17 @@ class Text:
             docs = list(doc_bin.get_docs(_get_blank_vocab()))
         elif doc_from_file and output_file_name.exists():  # pathlib-style check
             doc_bin = DocBin().from_disk(output_file_name)
-            nlp = _get_odycy_nlp()
-            docs = list(doc_bin.get_docs(nlp.vocab))
+            vocab = _get_blank_vocab() if parser == 'stoicheia' else _get_odycy_nlp().vocab
+            docs = list(doc_bin.get_docs(vocab))
+        elif parser == 'stoicheia':
+            from .stoicheia_parser import docs_for_sentences # see stoicheia_parser.py
+            docs = docs_for_sentences(sentence_list, _get_blank_vocab()) if sentence_list else []
+            if docs:
+                doc_bin = DocBin()
+                for doc in docs:
+                    doc_bin.add(doc)
+                logging.info(f"Saving Stoicheia doc bin to disc as {output_file_name}")
+                doc_bin.to_disk(output_file_name)
         else:
             nlp = _get_odycy_nlp()
             if sentence_list:  # Only process if we have sentences
