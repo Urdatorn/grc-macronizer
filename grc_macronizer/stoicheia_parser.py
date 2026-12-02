@@ -1,7 +1,8 @@
 """
 Stoicheia-tagger-parser (Ericu950/Stoicheia-tagger-parser) as an alternative to odyCy.
 
-Selected with Macronizer(parser="stoicheia"). The model is a character-level joint tagger,
+Selected with Macronizer(parser="stoicheia"); the default is odycy_parser.py, with the same
+interface (vocab(), docs_for_sentences()). The model is a character-level joint tagger,
 lemmatizer and dependency parser trained on the OGA treebank. Its native output is the
 AGDT/Perseus 9-position tag, the same scheme as OGA's CoNLL-U files, so this module turns
 each predicted word into an oga_conllu.OgaToken and reuses oga_conllu's AGDT -> UD mapping.
@@ -121,7 +122,13 @@ def tag(token_lists):
     return out
 
 
-def docs_for_sentences(sentences, vocab):
+def vocab():
+    """Blank Ancient Greek vocab: Stoicheia docs need no odyCy weights."""
+    from .class_text import _get_blank_vocab
+    return _get_blank_vocab()
+
+
+def docs_for_sentences(sentences):
     """Tokenize, tag and build one spaCy Doc per sentence (odyCy-style lemma_/pos_/morph)."""
     from spacy.tokens import Doc
     tokenized = [tokenize(s) for s in sentences]
@@ -130,7 +137,7 @@ def docs_for_sentences(sentences, vocab):
     for (tokens, spaces), words in zip(tokenized, tagged):
         # The model reads punctuation tokens (as a feature of the neighbouring word) but returns
         # analyses for words only, in order (and skips words it cannot encode): align them.
-        doc = Doc(vocab, words=tokens, spaces=spaces)
+        doc = Doc(vocab(), words=tokens, spaces=spaces)
         k = 0
         for tok in doc:
             if k < len(words) and words[k][0] == tok.text:
