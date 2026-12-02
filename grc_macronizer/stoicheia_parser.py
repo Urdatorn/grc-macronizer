@@ -128,8 +128,8 @@ def docs_for_sentences(sentences, vocab):
     tagged = tag([t for t, _ in tokenized])
     docs = []
     for (tokens, spaces), words in zip(tokenized, tagged):
-        # The model reads punctuation tokens (as a feature of the neighbouring word) but
-        # returns analyses for words only, in order: align them to the word tokens.
+        # The model reads punctuation tokens (as a feature of the neighbouring word) but returns
+        # analyses for words only, in order (and skips words it cannot encode): align them.
         doc = Doc(vocab, words=tokens, spaces=spaces)
         k = 0
         for tok in doc:
@@ -141,9 +141,9 @@ def docs_for_sentences(sentences, vocab):
                 tok.pos_ = pos
                 tok.set_morph(ufeats)
             else:
-                assert _TOKEN_RE.fullmatch(tok.text) and not tok.text[0].isalnum(), (tokens, words)
+                # punctuation, or a word the model skips (e.g. one with digamma, not in its alphabet)
                 tok.lemma_ = tok.text
-                tok.pos_ = "PUNCT"
+                tok.pos_ = "PUNCT" if re.fullmatch(f"[{_PUNCT}]", tok.text) else "X"
         assert k == len(words), (tokens, [w[0] for w in words])
         docs.append(doc)
     return docs
