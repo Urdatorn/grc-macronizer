@@ -128,12 +128,22 @@ def docs_for_sentences(sentences, vocab):
     tagged = tag([t for t, _ in tokenized])
     docs = []
     for (tokens, spaces), words in zip(tokenized, tagged):
-        assert [w[0] for w in words] == tokens, (tokens, [w[0] for w in words])
+        # The model reads punctuation tokens (as a feature of the neighbouring word) but
+        # returns analyses for words only, in order: align them to the word tokens.
         doc = Doc(vocab, words=tokens, spaces=spaces)
-        for tok, (form, lemma, xpos) in zip(doc, words):
-            pos, ufeats = _build_morph_string(xpos_to_oga_token(form, lemma, xpos))
-            tok.lemma_ = lemma or form
-            tok.pos_ = pos
-            tok.set_morph(ufeats)
+        k = 0
+        for tok in doc:
+            if k < len(words) and words[k][0] == tok.text:
+                form, lemma, xpos = words[k]
+                k += 1
+                pos, ufeats = _build_morph_string(xpos_to_oga_token(form, lemma, xpos))
+                tok.lemma_ = lemma or form
+                tok.pos_ = pos
+                tok.set_morph(ufeats)
+            else:
+                assert _TOKEN_RE.fullmatch(tok.text) and not tok.text[0].isalnum(), (tokens, words)
+                tok.lemma_ = tok.text
+                tok.pos_ = "PUNCT"
+        assert k == len(words), (tokens, [w[0] for w in words])
         docs.append(doc)
     return docs
