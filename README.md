@@ -1,4 +1,4 @@
-# A Macronizer for Ancient Greek
+# grc-macronizer: A High-Precision Macronizer for Ancient Greek
 
 [![DOI](docs/media/zenodo.24287341.svg)](https://doi.org/10.5281/zenodo.24287341)
 ![PyPI](https://img.shields.io/pypi/v/grc-macronizer?color=blue&label=PyPI&logo=python&logoColor=white)
