@@ -68,9 +68,19 @@ def xpos_to_oga_token(form, lemma, xpos):
 def _load():
     global _model, _proc, _device
     if _model is None:
-        import torch
-        from huggingface_hub import snapshot_download
-        from transformers import AutoModel
+        try:
+            import torch
+            from huggingface_hub import hf_hub_download, snapshot_download
+            from safetensors.torch import load_file
+            from transformers import AutoConfig, AutoModel
+        except ImportError as e:
+            from .odycy_parser import ParserNotInstalledError
+            raise ParserNotInstalledError(
+                f"The Stoicheia parser (Macronizer(parser='stoicheia')) needs {e.name}, which is "
+                "not installed. Install its dependencies with\n\n"
+                '    pip install "grc-macronizer[stoicheia]"\n\n'
+                "The model itself is downloaded from the Hugging Face Hub on first use."
+            ) from e
         local = snapshot_download(REPO, allow_patterns=["*.json", "*.txt", "*.py", "*.model"])
         if local not in sys.path:
             sys.path.insert(0, local)
@@ -78,9 +88,6 @@ def _load():
         _device = "cuda" if torch.cuda.is_available() else "cpu"
         # from_config + load_state_dict rather than from_pretrained: older transformers
         # (e.g. 4.41, odyCy's pin) fail on this checkpoint's safetensors metadata
-        from huggingface_hub import hf_hub_download
-        from safetensors.torch import load_file
-        from transformers import AutoConfig
         config = AutoConfig.from_pretrained(REPO, trust_remote_code=True)
         _model = AutoModel.from_config(config, trust_remote_code=True)
         _model.load_state_dict(load_file(hf_hub_download(REPO, "model.safetensors")), strict=True)
@@ -104,8 +111,8 @@ def _chunks(tokens):
 
 def tag(token_lists):
     """Tag pre-tokenized sentences -> per sentence, a list of (form, lemma, xpos)."""
+    model, proc, device = _load()  # first, so a missing torch gets the informative error
     import torch
-    model, proc, device = _load()
     pieces, owner = [], []
     for s, tokens in enumerate(token_lists):
         for piece in _chunks(tokens):

@@ -11,10 +11,27 @@ A quick and superficial presentation of the method and the results is included i
 
 # Installation
 
-- Create a virtual environment with Python 3.12. Nothing will work if you don't get this step right!
-- After having initialized your venv, activate it, make sure you are in the repository root dir and install the package locally with `pip install -e .`
-- Check if installation went well by running `python scripts/macronize_tests.py`
-- Run the test suite with `pip install -e ".[test]"` and then `pytest` from the repository root
+grc-macronizer needs Python 3.12. Install it from PyPI:
+
+```
+pip install grc-macronizer
+```
+
+It also needs a parser for tokens, lemmas, part of speech and morphology. Install one of the two (the macronizer stops with an error that tells you what to install if the chosen parser is missing):
+
+- **odyCy** (the default, `Macronizer(parser='odycy')`), which is not on PyPI:
+
+  ```
+  pip install "grc-odycy-joint-trf @ https://huggingface.co/chcaa/grc_odycy_joint_trf/resolve/main/grc_odycy_joint_trf-0.7.0-py3-none-any.whl"
+  ```
+
+- **Stoicheia** ([Ericu950/Stoicheia-tagger-parser](https://huggingface.co/Ericu950/Stoicheia-tagger-parser), `Macronizer(parser='stoicheia')`). The model (1.7 GB) is downloaded from the Hugging Face Hub on first use, and a GPU is recommended:
+
+  ```
+  pip install "grc-macronizer[stoicheia]"
+  ```
+
+To work on the code instead, clone the repository and install it with `pip install -e ".[test]"` (plus a parser, as above). Check the installation with `python scripts/macronize_tests.py`, and run the test suite with `pytest` from the repository root.
 
 # How to use
 
@@ -25,7 +42,7 @@ import re
 
 from grc_macronizer import Macronizer
 
-macronizer = Macronizer(make_prints=False)
+macronizer = Macronizer(make_prints=False)  # or Macronizer(parser='stoicheia', make_prints=False)
 
 input = "Δαρείου καὶ Παρυσάτιδος γίγνονται παῖδες δύο, πρεσβύτερος μὲν Ἀρταξέρξης, νεώτερος δὲ Κῦρος"
 
