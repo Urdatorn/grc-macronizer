@@ -5,7 +5,6 @@ from types import SimpleNamespace
 from tqdm import tqdm
 import warnings
 
-import grc_odycy_joint_trf
 import spacy
 from spacy.tokens import DocBin
 import xxhash
@@ -16,22 +15,6 @@ from .stop_list import stop_list
 from .stop_list_epic import epic_stop_words
 
 warnings.filterwarnings('ignore', category=FutureWarning)
-
-_cached_nlp = None
-
-def _get_odycy_nlp():
-    '''
-    grc_odycy_joint_trf.load() takes several seconds (disk I/O + weight
-    deserialization) and previously ran on every single Text() construction,
-    even in the custom_doc/doc_from_file branches where it is only ever used
-    for its .vocab (no forward pass). Caching it here is a pure performance
-    fix -- it does not change which model or vocab is used, only how often
-    it's loaded from disk.
-    '''
-    global _cached_nlp
-    if _cached_nlp is None:
-        _cached_nlp = grc_odycy_joint_trf.load()
-    return _cached_nlp
 
 _cached_vocab = None
 
@@ -76,7 +59,7 @@ class Text:
     NB: The user shouldn't have to deal with this class; it is to be used *internally* by the interfacing Macronizer class.
     '''
 
-    def __init__(self, text, genre='prose', doc_from_file=True, custom_doc="", debug=False, lowercase=False):
+    def __init__(self, text, genre='prose', doc_from_file=True, custom_doc="", debug=False, lowercase=False, parser='odycy'):
         
         # -- Prepare the text for odyCy --
 
@@ -145,27 +128,28 @@ class Text:
         else:
             filename = f"{sentence_list[0].split()[0]}-{hash_value}.spacy"
 
+        if parser == 'stoicheia':
+            filename = 'stoicheia-' + filename # never mix cached docs of the two parsers
         output_file_name = odycy_docs_dir / filename
 
         docs = []
         if custom_doc != "":
             doc_bin = DocBin().from_disk(custom_doc)
             docs = list(doc_bin.get_docs(_get_blank_vocab()))
-        elif doc_from_file and output_file_name.exists():  # pathlib-style check
-            doc_bin = DocBin().from_disk(output_file_name)
-            nlp = _get_odycy_nlp()
-            docs = list(doc_bin.get_docs(nlp.vocab))
         else:
-            nlp = _get_odycy_nlp()
-            if sentence_list:  # Only process if we have sentences
-                docs = list(tqdm(nlp.pipe(sentence_list), total=len(sentence_list), leave=False, desc="odyCy pipeline"))
+            if parser == 'stoicheia': # see odycy_parser.py and stoicheia_parser.py
+                from . import stoicheia_parser as parser_module
+            else:
+                from . import odycy_parser as parser_module
+            if doc_from_file and output_file_name.exists():  # pathlib-style check
+                docs = list(DocBin().from_disk(output_file_name).get_docs(parser_module.vocab()))
+            elif sentence_list:  # Only process if we have sentences
+                docs = parser_module.docs_for_sentences(sentence_list)
                 doc_bin = DocBin()
                 for doc in docs:
                     doc_bin.add(doc)
-                logging.info(f"Saving odyCy doc bin to disc as {output_file_name}")
+                logging.info(f"Saving {parser} doc bin to disc as {output_file_name}")
                 doc_bin.to_disk(output_file_name)
-            else:
-                docs = []  # Empty docs list for empty input
         
         #
         # -- Preparing the master list of words to be macronized (and handling ἄν) -- (NOTE often THE key step in analyzing nonplussing bugs)

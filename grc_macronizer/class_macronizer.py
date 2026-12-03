@@ -111,7 +111,15 @@ class Macronizer:
                  doc_from_file=True,
                  no_hypotactic=False,
                  custom_doc="",
-                 lowercase=False):
+                 lowercase=False,
+                 parser='odycy'):
+        '''
+        parser: 'odycy' (default) or 'stoicheia' (Ericu950/Stoicheia-tagger-parser, see
+        stoicheia_parser.py) for tokens, lemmas, POS and morphology.
+        '''
+        if parser not in ('odycy', 'stoicheia'):
+            raise ValueError(f"parser must be 'odycy' or 'stoicheia', not {parser!r}")
+        self.parser = parser
 
         self.macronize_everything = macronize_everything
         self.make_prints = make_prints
@@ -205,7 +213,7 @@ class Macronizer:
         hold this call's totals.
         """
 
-        text_object = Text(text, genre, doc_from_file=self.doc_from_file, debug=self.debug, custom_doc=self.custom_doc) # lowercase only the output (see the return), since lowercased input hides proper names from odyCy and the dbs
+        text_object = Text(text, genre, doc_from_file=self.doc_from_file, debug=self.debug, custom_doc=self.custom_doc, parser=self.parser) # lowercase only the output (see the return), since lowercased input hides proper names from odyCy and the dbs
         token_lemma_pos_morph = text_object.token_lemma_pos_morph # format: [[orth, token.lemma_, token.pos_, token.morph], ...]
 
         # lists to keep track of the modules' efficacy
