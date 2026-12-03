@@ -112,7 +112,7 @@ class Text:
 
         # -- odyCy tokenization and docbin saving --
 
-        hash_value = xxhash.xxh3_64_hexdigest(before_odycy)
+        hash_value = xxhash.xxh3_64_hexdigest(before_odycy.encode("utf-8"))
         if debug:
             logging.debug(f"Hash value: {hash_value}")
         

@@ -1,1 +1,2 @@
 from .class_macronizer import Macronizer
+from .odycy_parser import ParserNotInstalledError

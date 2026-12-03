@@ -8,6 +8,8 @@ import pytest
 
 from grc_macronizer import Macronizer
 
+pytest.importorskip("grc_odycy_joint_trf", reason="needs the odyCy model")
+
 
 @pytest.fixture(scope="module")
 def macronizer():

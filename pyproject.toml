@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "grc-macronizer"
-version = "1.3.0"
+version = "2.0.0"
 description = "A macronizer for Ancient Greek"
 authors = [
     { name = "Albin Thörn Cleland", email = "albin.thorn_cleland@klass.lu.se" }
@@ -17,27 +17,25 @@ classifiers = [
     "Operating System :: OS Independent"
 ]
 dependencies = [
-    "grc_utils==0.2.2",
-
-    # odyCy
-    "spacy==3.7.5",
-    "click==8.1.8", # needed for spacy's CLI utils
-    "grc-odycy-joint-trf @ https://huggingface.co/chcaa/grc_odycy_joint_trf/resolve/main/grc_odycy_joint_trf-0.7.0-py3-none-any.whl",
-
-    # Other
+    "grc-utils>=1.0.0,<2",
+    "spacy>=3.7.4,<3.8.0",
+    "click<8.2",  # spaCy 3.7's typer breaks with click 8.2
+    "numpy<2",  # thinc 8.2 (spaCy 3.7) is built against numpy 1
     "lxml",
     "tqdm>=4.65.0",
-    "xxhash"
+    "xxhash",
 ]
-requires-python = "==3.12.2"
+# The parser is installed separately (see the README): odyCy is not on PyPI, and its wheel
+# cannot be a dependency of a package that is.
+requires-python = "==3.12.*"
 license = "MIT"
 license-files = ["LICENSE"]
 
 [project.urls]
-Homepage = "https://github.com/Urdatorn/grc_macronizer"
+Homepage = "https://github.com/Urdatorn/grc-macronizer"
 
 [project.optional-dependencies]
-dev = []
+stoicheia = ["torch", "transformers>=4.36", "safetensors", "huggingface_hub"]
 test = ["pytest>=8"]
 
 [tool.setuptools]

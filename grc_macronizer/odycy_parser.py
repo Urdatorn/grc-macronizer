@@ -12,7 +12,13 @@ grc_odycy_joint_trf is imported only when one of these is called.
 
 from tqdm import tqdm
 
+ODYCY_WHEEL = "https://huggingface.co/chcaa/grc_odycy_joint_trf/resolve/main/grc_odycy_joint_trf-0.7.0-py3-none-any.whl"
+
 _cached_nlp = None
+
+
+class ParserNotInstalledError(ImportError):
+    """The parser chosen with Macronizer(parser=...) is not installed."""
 
 
 def get_nlp():
@@ -26,7 +32,16 @@ def get_nlp():
     '''
     global _cached_nlp
     if _cached_nlp is None:
-        import grc_odycy_joint_trf
+        try:
+            import grc_odycy_joint_trf
+        except ImportError as e:
+            raise ParserNotInstalledError(
+                "The odyCy parser (the default, Macronizer(parser='odycy')) is not installed. "
+                "Install it with\n\n"
+                f'    pip install "grc-odycy-joint-trf @ {ODYCY_WHEEL}"\n\n'
+                "or use the Stoicheia parser instead: pip install \"grc-macronizer[stoicheia]\" "
+                "and Macronizer(parser='stoicheia')."
+            ) from e
         _cached_nlp = grc_odycy_joint_trf.load()
     return _cached_nlp
 
