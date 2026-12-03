@@ -1,7 +1,7 @@
 # grc-macronizer: A High-Precision Macronizer for Ancient Greek
 
 [![DOI](docs/media/zenodo.24287341.svg)](https://doi.org/10.5281/zenodo.24287341)
-[![PyPI](https://img.shields.io/pypi/v/grc-macronizer?color=blue&label=PyPI&logo=python&logoColor=white)](https://pypi.org/project/grc-macronizer/)
+[![PyPI](https://img.shields.io/pypi/v/grc-macronizer?color=blue&label=PyPI&logo=python&logoColor=white&cacheSeconds=3600)](https://pypi.org/project/grc-macronizer/)
 
 <img src="docs/media/macronizer.gif" width="300">
 
