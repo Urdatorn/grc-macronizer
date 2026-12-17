@@ -20,6 +20,7 @@ from .db.proper_names import proper_names
 from .db.wiktionary_ambiguous import wiktionary_ambiguous_map
 from .db.wiktionary_singletons import wiktionary_singletons_map
 from .format_macrons import macron_unicode_to_markup, merge_or_overwrite_markup
+from .hidden_lengths import count_dichrona
 from .morph_disambiguator import morph_disambiguator
 from .nominal_forms import macronize_nominal_forms
 from .sanity_check import demacronize_diphthong, macronized_diphthong
@@ -175,7 +176,7 @@ class Macronizer:
 
         return macronized
 
-    def macronize(self, text, genre='prose', diagnostics_tag=None):
+    def macronize(self, text, genre='prose', diagnostics_tag=None, hidden_lengths=False):
         """
         Macronization is a modular and recursive process comprised of the following 13 steps, 
         with the high-trust db modules first, then the algorithmic modules, the recursive ones and finally the hypotactic db module:
@@ -211,9 +212,16 @@ class Macronizer:
         <tag> is diagnostics_tag if given (e.g. "<work>.<chunk>"), else "<timestamp>_<pid>".
         After the call, self.module_counts, self.module_credit_tokens and self.module_credit_dichrona
         hold this call's totals.
+
+        hidden_lengths: by default only dichrona in open syllables are looked for: a token without any
+        is skipped, and the modules stop as soon as they are all marked, so that a dichronon in a
+        closed syllable is only marked by chance. With hidden_lengths=True closed syllables count too
+        (πρά_σσω, πί_πτω), in every place where the counts above speak of open syllables.
         """
 
-        text_object = Text(text, genre, doc_from_file=self.doc_from_file, debug=self.debug, custom_doc=self.custom_doc, parser=self.parser) # lowercase only the output (see the return), since lowercased input hides proper names from odyCy and the dbs
+        count_unmarked = count_dichrona if hidden_lengths else count_dichrona_in_open_syllables
+
+        text_object = Text(text, genre, doc_from_file=self.doc_from_file, debug=self.debug, custom_doc=self.custom_doc, parser=self.parser, hidden_lengths=hidden_lengths) # lowercase only the output (see the return), since lowercased input hides proper names from odyCy and the dbs
         token_lemma_pos_morph = text_object.token_lemma_pos_morph # format: [[orth, token.lemma_, token.pos_, token.morph], ...]
 
         # lists to keep track of the modules' efficacy
@@ -246,7 +254,7 @@ class Macronizer:
             every recursion depth, so their counts overlap.)
             '''
             if recursion_depth == 1:
-                resolved = count_dichrona_in_open_syllables(old_token) - count_dichrona_in_open_syllables(new_token)
+                resolved = count_unmarked(old_token) - count_unmarked(new_token)
                 if resolved:
                     credits.append((name, resolved))
 
@@ -293,13 +301,13 @@ class Macronizer:
             custom_token = custom_macronizer(macronized_token)
             merged_custom_token = merge_or_overwrite_markup(custom_token, macronized_token)
             if custom_token != macronized_token:
-                logging.debug(f'\t✅ Custom helped: {macronized_token} => {merged_custom_token}, with {count_dichrona_in_open_syllables(merged_custom_token)} left')
+                logging.debug(f'\t✅ Custom helped: {macronized_token} => {merged_custom_token}, with {count_unmarked(merged_custom_token)} left')
                 credit('custom', macronized_token, merged_custom_token, recursion_depth)
             else:
                 logging.debug(f'\t❌ Custom did not help')
             macronized_token = merged_custom_token
 
-            if count_dichrona_in_open_syllables(macronized_token) == 0:
+            if count_unmarked(macronized_token) == 0:
                 custom_results.append(macronized_token)
                 return macronized_token
 
@@ -310,14 +318,14 @@ class Macronizer:
             old_macronized_token = macronized_token
             wiktionary_token = self.wiktionary(macronized_token, lemma, pos, morph)
             macronized_token = merge_or_overwrite_markup(wiktionary_token, macronized_token)
-            if count_dichrona_in_open_syllables(macronized_token) < count_dichrona_in_open_syllables(old_macronized_token):
+            if count_unmarked(macronized_token) < count_unmarked(old_macronized_token):
                 wiktionary_results.append(macronized_token)
                 credit('wiktionary', old_macronized_token, macronized_token, recursion_depth)
-                logging.debug(f'\t✅ Wiktionary helped: {old_macronized_token} => {macronized_token}, with {count_dichrona_in_open_syllables(macronized_token)} left')
+                logging.debug(f'\t✅ Wiktionary helped: {old_macronized_token} => {macronized_token}, with {count_unmarked(macronized_token)} left')
             else:
                 logging.debug(f'\t❌ Wiktionary did not help')
             
-            if count_dichrona_in_open_syllables(macronized_token) == 0:
+            if count_unmarked(macronized_token) == 0:
                 return macronized_token
 
             # LSJ
@@ -326,14 +334,14 @@ class Macronizer:
             lsj_token = lsj.get(token, token)
             if normalize_word(lsj_token.replace('^', '').replace('_', '')) == normalize_word(token.replace('^', '').replace('_', '')): # There are some accent bugs in the lsj db. Better safe than sorry
                 macronized_token = merge_or_overwrite_markup(lsj_token, macronized_token)
-                if count_dichrona_in_open_syllables(macronized_token) < count_dichrona_in_open_syllables(old_macronized_token):
+                if count_unmarked(macronized_token) < count_unmarked(old_macronized_token):
                     lsj_results.append(macronized_token)
                     credit('lsj', old_macronized_token, macronized_token, recursion_depth)
-                    logging.debug(f'\t✅ LSJ helped: {old_macronized_token} => {macronized_token}, with {count_dichrona_in_open_syllables(macronized_token)} left')
+                    logging.debug(f'\t✅ LSJ helped: {old_macronized_token} => {macronized_token}, with {count_unmarked(macronized_token)} left')
                 else:
                     logging.debug(f'\t❌ LSJ did not help')
 
-            if count_dichrona_in_open_syllables(macronized_token) == 0:
+            if count_unmarked(macronized_token) == 0:
                 return macronized_token
 
             ### ALGORITHMIC MODULES ###
@@ -341,10 +349,10 @@ class Macronizer:
             old_macronized_token = macronized_token
             nominal_forms_token = macronize_nominal_forms(token, lemma, pos, morph, debug=self.debug)
             macronized_token = merge_or_overwrite_markup(nominal_forms_token, macronized_token)
-            if count_dichrona_in_open_syllables(macronized_token) < count_dichrona_in_open_syllables(old_macronized_token):
+            if count_unmarked(macronized_token) < count_unmarked(old_macronized_token):
                 nominal_forms_results.append(macronized_token)
                 credit('nominal_forms', old_macronized_token, macronized_token, recursion_depth)
-                logging.debug(f'\t✅ Nominal forms helped: {old_macronized_token} => {macronized_token}, with {count_dichrona_in_open_syllables(macronized_token)} left')
+                logging.debug(f'\t✅ Nominal forms helped: {old_macronized_token} => {macronized_token}, with {count_unmarked(macronized_token)} left')
             else:
                 logging.debug(f'\t❌ Nominal forms did not help')
 
@@ -352,27 +360,27 @@ class Macronizer:
             old_macronized_token = macronized_token
             verbal_forms_token = macronize_verbal_forms(token, lemma, pos, morph, debug=self.debug)
             macronized_token = merge_or_overwrite_markup(verbal_forms_token, macronized_token)
-            if count_dichrona_in_open_syllables(macronized_token) < count_dichrona_in_open_syllables(old_macronized_token):
+            if count_unmarked(macronized_token) < count_unmarked(old_macronized_token):
                 verbal_forms_results.append(macronized_token)
                 credit('verbal_forms', old_macronized_token, macronized_token, recursion_depth)
-                logging.debug(f'\t✅ Verbal forms helped: {old_macronized_token} => {macronized_token}, with {count_dichrona_in_open_syllables(macronized_token)} left')
+                logging.debug(f'\t✅ Verbal forms helped: {old_macronized_token} => {macronized_token}, with {count_unmarked(macronized_token)} left')
             else:
                 logging.debug(f'\t❌ Verbal forms did not help')
             
-            if count_dichrona_in_open_syllables(macronized_token) == 0:
+            if count_unmarked(macronized_token) == 0:
                 return macronized_token
 
             old_macronized_token = macronized_token
             accent_rules_token = self.apply_accentuation_rules(macronized_token) # accent rules benefit from earlier macronization
             macronized_token = merge_or_overwrite_markup(accent_rules_token, macronized_token)
-            if count_dichrona_in_open_syllables(macronized_token) < count_dichrona_in_open_syllables(old_macronized_token):
+            if count_unmarked(macronized_token) < count_unmarked(old_macronized_token):
                 accent_rules_results.append(macronized_token)
                 credit('accent_rules', old_macronized_token, macronized_token, recursion_depth)
-                logging.debug(f'\t✅ Accent rules helped: {old_macronized_token} => {macronized_token}, with {count_dichrona_in_open_syllables(macronized_token)} left')
+                logging.debug(f'\t✅ Accent rules helped: {old_macronized_token} => {macronized_token}, with {count_unmarked(macronized_token)} left')
             else:
                 logging.debug(f'\t❌ Accent rules did not help')
 
-            if count_dichrona_in_open_syllables(macronized_token) == 0:
+            if count_unmarked(macronized_token) == 0:
                 return macronized_token
             
             ### PREFIXES ###
@@ -440,14 +448,14 @@ class Macronizer:
                 logging.debug(f'\t Prefix token for {token}: {prefix_token}')
 
                 macronized_token = merge_or_overwrite_markup(prefix_token, macronized_token)
-                if count_dichrona_in_open_syllables(macronized_token) < count_dichrona_in_open_syllables(old_macronized_token):
+                if count_unmarked(macronized_token) < count_unmarked(old_macronized_token):
                     prefix_results.append(macronized_token)
                     credit('prefix', old_macronized_token, macronized_token, recursion_depth)
-                    logging.debug(f'\t✅ Prefix macronization helped: {count_dichrona_in_open_syllables(macronized_token)} left')
+                    logging.debug(f'\t✅ Prefix macronization helped: {count_unmarked(macronized_token)} left')
                 else:
                     logging.debug(f'\t❌ Prefix macronization did not help')
 
-            if count_dichrona_in_open_syllables(macronized_token) == 0:
+            if count_unmarked(macronized_token) == 0:
                 return macronized_token
 
             #################
@@ -508,14 +516,14 @@ class Macronizer:
                             reconstituted_token = one_accent_token_next_to_last[:-2] + token[-2:]
                     if reconstituted_token:    
                         macronized_token = merge_or_overwrite_markup(reconstituted_token, macronized_token)
-                    if count_dichrona_in_open_syllables(macronized_token) < count_dichrona_in_open_syllables(old_macronized_token):
+                    if count_unmarked(macronized_token) < count_unmarked(old_macronized_token):
                         double_accent_recursion_results.append(macronized_token)
                         credit('double_accent_recursion', old_macronized_token, macronized_token, recursion_depth)
-                        logging.debug(f'\t✅ Double accent macronization helped: {count_dichrona_in_open_syllables(macronized_token)} left')
+                        logging.debug(f'\t✅ Double accent macronization helped: {count_unmarked(macronized_token)} left')
                     else:
                         logging.debug(f'\t❌ Double accent macronization did not help')
                     
-            if count_dichrona_in_open_syllables(macronized_token) == 0:
+            if count_unmarked(macronized_token) == 0:
                 return macronized_token
 
             ### REVERSED-ELISION RECURSION ###
@@ -541,10 +549,10 @@ class Macronizer:
                     else:
                         restored_token = reversed_elision_token[:-1] + "'"
                     macronized_token = merge_or_overwrite_markup(restored_token, macronized_token)
-                    if count_dichrona_in_open_syllables(macronized_token) < count_dichrona_in_open_syllables(old_macronized_token):
+                    if count_unmarked(macronized_token) < count_unmarked(old_macronized_token):
                         reversed_elision_recursion_results.append(macronized_token)
                         credit('reversed_elision_recursion', old_macronized_token, macronized_token, recursion_depth)
-                        logging.debug(f'\t✅ Reversed elision with {elided_vowel} helped: {count_dichrona_in_open_syllables(macronized_token)} left')
+                        logging.debug(f'\t✅ Reversed elision with {elided_vowel} helped: {count_unmarked(macronized_token)} left')
                         break
                     logging.debug(f'\t❌ Reversed elision with {elided_vowel} did not help')
 
@@ -619,10 +627,10 @@ class Macronizer:
 
                 macronized_token = merge_or_overwrite_markup(restored_token, macronized_token)
 
-                if count_dichrona_in_open_syllables(macronized_token) < count_dichrona_in_open_syllables(old_macronized_token):
+                if count_unmarked(macronized_token) < count_unmarked(old_macronized_token):
                     case_ending_recursion_results.append(macronized_token)
                     credit('case_ending_recursion', old_macronized_token, macronized_token, recursion_depth)
-                    logging.debug(f'\t✅ Wrong-case-ending (D2) helped: {count_dichrona_in_open_syllables(macronized_token)} left')
+                    logging.debug(f'\t✅ Wrong-case-ending (D2) helped: {count_unmarked(macronized_token)} left')
                 else:
                     logging.debug(f'\t❌ Wrong-case-ending (D2) did not help')
             
@@ -669,10 +677,10 @@ class Macronizer:
                 if restored_token:
                     macronized_token = merge_or_overwrite_markup(restored_token, macronized_token)
 
-                    if count_dichrona_in_open_syllables(macronized_token) < count_dichrona_in_open_syllables(old_macronized_token):
+                    if count_unmarked(macronized_token) < count_unmarked(old_macronized_token):
                         case_ending_recursion_results.append(macronized_token)
                         credit('case_ending_recursion', old_macronized_token, macronized_token, recursion_depth)
-                        logging.debug(f'\t✅ Wrong-case-ending (D1) helped: {count_dichrona_in_open_syllables(macronized_token)} left')
+                        logging.debug(f'\t✅ Wrong-case-ending (D1) helped: {count_unmarked(macronized_token)} left')
                     else:
                         logging.debug(f'\t❌ Wrong-case-ending (D1) did not help')
             
@@ -692,21 +700,21 @@ class Macronizer:
                 else:
                     rebarytonized_token = oxytonized_token[:-2] + replace_acute_with_grave(oxytonized_token[-2:])
                 macronized_token = merge_or_overwrite_markup(rebarytonized_token, macronized_token)
-                if count_dichrona_in_open_syllables(macronized_token) < count_dichrona_in_open_syllables(old_macronized_token):
+                if count_unmarked(macronized_token) < count_unmarked(old_macronized_token):
                     oxytonization_results.append(macronized_token)
                     credit('oxytonization', old_macronized_token, macronized_token, recursion_depth)
-                    logging.debug(f'\t✅ Oxytonizing helped: : {count_dichrona_in_open_syllables(macronized_token)} left')
+                    logging.debug(f'\t✅ Oxytonizing helped: : {count_unmarked(macronized_token)} left')
                 else:
                     logging.debug(f'\t❌ Oxytonizing did not help')
 
-            if count_dichrona_in_open_syllables(macronized_token) == 0:
+            if count_unmarked(macronized_token) == 0:
                 return macronized_token
 
             ### DECAPITALIZING RECURSION ###
             
             '''Useful because many editions capitalize the first word of a sentence or section! '''
 
-            if count_dichrona_in_open_syllables(macronized_token) > 0 and (token[0] in VOWELS_LOWER_TO_UPPER.values() or token[0] in CONSONANTS_LOWER_TO_UPPER.values()):
+            if count_unmarked(macronized_token) > 0 and (token[0] in VOWELS_LOWER_TO_UPPER.values() or token[0] in CONSONANTS_LOWER_TO_UPPER.values()):
                 old_macronized_token = macronized_token
                 decapitalized_token = lower_grc(token[0]) + token[1:]
                 if not decapitalized_pass and macronized_token != decapitalized_token: # without the capitalized_pass check, we get infinite recursion for capitalized tokens
@@ -717,10 +725,10 @@ class Macronizer:
 
                     macronized_token = merge_or_overwrite_markup(recapitalized_token, macronized_token)
 
-                    if count_dichrona_in_open_syllables(macronized_token) < count_dichrona_in_open_syllables(old_macronized_token):
+                    if count_unmarked(macronized_token) < count_unmarked(old_macronized_token):
                         decapitalization_results.append(macronized_token)
                         credit('decapitalization', old_macronized_token, macronized_token, recursion_depth)
-                        logging.debug(f'\t✅ Decapitalization helped: {count_dichrona_in_open_syllables(macronized_token)} left')
+                        logging.debug(f'\t✅ Decapitalization helped: {count_unmarked(macronized_token)} left')
                     else:
                         logging.debug(f'\t❌ Decapitalization did not help')
 
@@ -739,10 +747,10 @@ class Macronizer:
             old_macronized_token = macronized_token
             hypotactic_token = self.hypotactic(macronized_token)
             macronized_token = merge_or_overwrite_markup(hypotactic_token, macronized_token, precedence='old')
-            if count_dichrona_in_open_syllables(macronized_token) < count_dichrona_in_open_syllables(old_macronized_token):
+            if count_unmarked(macronized_token) < count_unmarked(old_macronized_token):
                 hypotactic_results.append(macronized_token)
                 credit('hypotactic', old_macronized_token, macronized_token, recursion_depth)
-                logging.debug(f'\t✅ Hypotactic helped: {old_macronized_token} => {macronized_token}, with {count_dichrona_in_open_syllables(macronized_token)} left')
+                logging.debug(f'\t✅ Hypotactic helped: {old_macronized_token} => {macronized_token}, with {count_unmarked(macronized_token)} left')
             else:
                 logging.debug(f'\t❌ Hypotactic did not help')
 
@@ -750,10 +758,10 @@ class Macronizer:
             accent_rules_token = self.apply_accentuation_rules(macronized_token) # accent rules benefit from earlier macronization
             macronized_token = merge_or_overwrite_markup(accent_rules_token, macronized_token)
 
-            if count_dichrona_in_open_syllables(macronized_token) < count_dichrona_in_open_syllables(old_macronized_token):
+            if count_unmarked(macronized_token) < count_unmarked(old_macronized_token):
                 accent_rules_results.append(macronized_token)
                 credit('accent_rules_final', old_macronized_token, macronized_token, recursion_depth)
-                logging.debug(f'\t✅ Accent rules (final) helped: {old_macronized_token} => {macronized_token}, with {count_dichrona_in_open_syllables(macronized_token)} left')
+                logging.debug(f'\t✅ Accent rules (final) helped: {old_macronized_token} => {macronized_token}, with {count_unmarked(macronized_token)} left')
             else:
                 logging.debug(f'\t❌ Accent rules (final) did not help')
     
@@ -791,7 +799,7 @@ class Macronizer:
                 result = macronization_modules(token, lemma, pos, morph)
             result = mark_crasis(result) # no later module may overwrite the long crasis vowel
             result = re.sub(r"'[\^_]", "'", result) # a mark after an elision apostrophe belongs to the elided vowel
-            left = count_dichrona_in_open_syllables(result)
+            left = count_unmarked(result)
             if left > 0:
                 still_ambiguous.append((result, lemma, pos, morph))
             macronized_tokens.append(result)
@@ -799,7 +807,7 @@ class Macronizer:
             for name, n in credits:
                 module_credit_tokens[name] += 1
                 module_credit_dichrona[name] += n
-            trace_rows.append(f"{sentence_idx}\t{token}\t{lemma}\t{pos}\t{morph}\t{count_dichrona_in_open_syllables(token)}\t{left}\t{result}\t{credit_str}")
+            trace_rows.append(f"{sentence_idx}\t{token}\t{lemma}\t{pos}\t{morph}\t{count_unmarked(token)}\t{left}\t{result}\t{credit_str}")
             logging.debug(f'Result: {token} => {result}, {left} left, credits [{credit_str}]')
 
         logging.info(f'\n\n### END OF MACRONIZATION ###\n\n')
@@ -808,7 +816,7 @@ class Macronizer:
         text_object.integrate() # creates the final .macronized_text
 
         if self.make_prints:
-            the_ratio = self.macronization_ratio(text, text_object.macronized_text, count_all_dichrona=True, count_proper_names=True)
+            the_ratio = self.macronization_ratio(text, text_object.macronized_text, count_all_dichrona=True, count_proper_names=True, hidden_lengths=hidden_lengths)
         
         # MODULE EFFICACY LISTS
 
@@ -908,7 +916,7 @@ class Macronizer:
             return lower_grc(text_object.macronized_text)
         return text_object.macronized_text
 
-    def macronization_ratio(self, text, macronized_text, count_all_dichrona=True, count_proper_names=True):
+    def macronization_ratio(self, text, macronized_text, count_all_dichrona=True, count_proper_names=True, hidden_lengths=False):
         def remove_proper_names(text):
             # Build a regex pattern that matches whole words from the set
             pattern = r'\b(?:' + '|'.join(re.escape(name) for name in tqdm(proper_names, desc="Building proper names pattern")) + r')\b'
@@ -929,7 +937,12 @@ class Macronizer:
         count_before = 0
         count_after = 0
 
-        if not count_all_dichrona:
+        if hidden_lengths:
+            count_before = count_dichrona(text)
+            count_after = count_dichrona(macronized_text)
+            print(f"Dichrona in open and closed syllables before:            {count_before}")
+            print(f"Unmacronized dichrona in open and closed syllables left: {count_after}")
+        elif not count_all_dichrona:
             count_before = count_ambiguous_dichrona_in_open_syllables(text)
             count_after = count_ambiguous_dichrona_in_open_syllables(macronized_text)
             print(f"Dichrona in open syllables not covered by accent rules before: \t\t\t{count_before}")
