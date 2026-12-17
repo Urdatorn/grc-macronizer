@@ -53,6 +53,12 @@ for line in output_split[:500]:
     print(line)
 ```
 
+By default, only vowels in open syllables are looked for, since a closed syllable is heavy whatever its vowel. To find the "hidden" lengths of closed syllables as well (πρά_σσω, πί_πτω), use
+
+```
+output = macronizer.macronize(input, hidden_lengths=True)
+```
+
 Note that if you have a newer spaCy pipeline for Ancient Greek, it is easy to substitute it for odyCy. Indeed, the *rest of the software has no legacy dependencies and should run with the latest python*.
 
 # Machine Learning

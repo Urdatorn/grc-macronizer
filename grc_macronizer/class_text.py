@@ -11,6 +11,7 @@ import xxhash
 
 from grc_utils import ACCENTS, ACUTES, count_dichrona_in_open_syllables, GRAVES, is_greek_numeral, lower_grc, normalize_word, ROUGHS, syllabifier
 
+from .hidden_lengths import count_dichrona
 from .stop_list import stop_list
 from .stop_list_epic import epic_stop_words
 
@@ -59,7 +60,9 @@ class Text:
     NB: The user shouldn't have to deal with this class; it is to be used *internally* by the interfacing Macronizer class.
     '''
 
-    def __init__(self, text, genre='prose', doc_from_file=True, custom_doc="", debug=False, lowercase=False, parser='odycy'):
+    def __init__(self, text, genre='prose', doc_from_file=True, custom_doc="", debug=False, lowercase=False, parser='odycy', hidden_lengths=False):
+
+        count_unmarked = count_dichrona if hidden_lengths else count_dichrona_in_open_syllables # see hidden_lengths.py
         
         # -- Prepare the text for odyCy --
 
@@ -104,7 +107,7 @@ class Text:
 
         ### Create sentence list
 
-        sentence_list = [sentence for sentence in re.findall(r'[^.\n;\u037e]+[.\n;\u037e]?', before_odycy) if sentence and count_dichrona_in_open_syllables(sentence) > 0] # then split the input into sentences, to enable using spaCy pipe batch processing and tqdm
+        sentence_list = [sentence for sentence in re.findall(r'[^.\n;\u037e]+[.\n;\u037e]?', before_odycy) if sentence and count_unmarked(sentence) > 0] # then split the input into sentences, to enable using spaCy pipe batch processing and tqdm
         
         logging.debug(f'Split input into {len(sentence_list)} sentences.')
         for i, sentence in enumerate(sentence_list):
@@ -130,6 +133,8 @@ class Text:
 
         if parser == 'stoicheia':
             filename = 'stoicheia-' + filename # never mix cached docs of the two parsers
+        if hidden_lengths:
+            filename = 'hidden-' + filename # the cache holds only the sentences that passed the filter above, which keeps more of them here
         output_file_name = odycy_docs_dir / filename
 
         docs = []
@@ -231,7 +236,7 @@ class Text:
                         continue
 
                     # For speed, let's not bother even sending words without dichrona to the macronizer
-                    if count_dichrona_in_open_syllables(orth) == 0 and orth not in ['ἂν_', 'ἂν^', 'ἄν_', 'ἄν^']:
+                    if count_unmarked(orth) == 0 and orth not in ['ἂν_', 'ἂν^', 'ἄν_', 'ἄν^']:
                         logging.debug(f"\033Word '{orth}' has no dichrona. Skipping with 'continue'.")
                         continue
                     if token.text == 'ἂν' or token.text == 'ἄν':
