@@ -2,7 +2,7 @@ from grc_macronizer import Macronizer
 from grc_utils import colour_dichrona_in_open_syllables
 
 # Example of custom doc with non-standard name
-macronizer = Macronizer(no_hypotactic=True)
+macronizer = Macronizer(no_metron=True)
 
 input = "αὐτόματον ἐκτετακὸς καὶ συνεσταλκός"
 

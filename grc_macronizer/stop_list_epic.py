@@ -6,7 +6,7 @@ Hellenistic poets in particular took great pleasure in lines containing the same
 So Callimachus 1.55:
     κα_λὰ^ μὲν ἠέξευ, κα^λὰ^ δ' ἔτραφες, οὐράνιε Ζεῦ
 
-NOTE: the Hypotactic database in particular is "contaminated" by Homer, and so if you run with Hypotactic it is likely that you will get Homeric oddities without this stop list.
+NOTE: the Metron database (verse) in particular is "contaminated" by Homer, and so if you run with Metron it is likely that you will get Homeric oddities without this stop list.
 '''
 
 epic_stop_words = [

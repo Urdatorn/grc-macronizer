@@ -2,7 +2,7 @@
 Lunate sigma (ϲ U+03F2, Ϲ U+03F9) support.
 
 Some editions in OGA (e.g. the Suda and Aelius Herodianus in First1KGreek) are printed with
-the lunate sigma. The lexicons (custom, Wiktionary, LSJ, hypotactic) and the rules spell
+the lunate sigma. The lexicons (custom, Wiktionary, LSJ, metron) and the rules spell
 σ/ς, so lunate tokens missed almost every lookup: in the OGA run of 2026-11-24, 82.6% of the
 lunate tokens sent to the modules kept an unmarked dichronon, against 21.1% overall.
 

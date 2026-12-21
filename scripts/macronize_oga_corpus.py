@@ -156,7 +156,7 @@ def _process_file(conllu_path):
             logging.info(f"=== CHUNK START {tag} sentences={len(texts)} ===")
             try:
                 macronizer = Macronizer(make_prints=False, doc_from_file=False,
-                                         no_hypotactic=False, lowercase=False,
+                                         no_metron=False, lowercase=False,
                                          custom_doc=docbin_path)
                 output = macronizer.macronize(chunk_text, diagnostics_tag=tag)
                 chunk_modules = macronizer.module_counts

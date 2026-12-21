@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import pickle
 import re
+import warnings
 
 from tqdm import tqdm
 
@@ -76,9 +77,11 @@ with lsj_keys_path.open("rb") as f:
 # Convert lsj_keys to a set for faster lookups
 lsj_keys_set = {only_bases(key) for key in lsj_keys}
 
-hypotactic_path = files("grc_macronizer.db").joinpath("hypotactic.pkl")
-with hypotactic_path.open("rb") as f:
-    hypotactic = pickle.load(f)
+# Metron (huggingface.co/datasets/Urdatorn/metron): word forms with the lengths their verse attestations
+# show, built by scripts/metron/build_metron_lexicon.py; it replaces the older lexicon culled from Hypotactic.
+metron_path = files("grc_macronizer.db").joinpath("metron.pkl")
+with metron_path.open("rb") as f:
+    metron = pickle.load(f)
 
 #######################
 # --- Main class ---  #
@@ -109,13 +112,15 @@ class Macronizer:
                  unicode=False,
                  debug=False,
                  doc_from_file=True,
-                 no_hypotactic=False,
+                 no_metron=False,
+                 no_hypotactic=None,
                  custom_doc="",
                  lowercase=False,
                  parser='odycy'):
         '''
         parser: 'odycy' (default) or 'stoicheia' (Ericu950/Stoicheia-tagger-parser, see
         stoicheia_parser.py) for tokens, lemmas, POS and morphology.
+        no_metron: leave out the verse lexicon (Metron). no_hypotactic is its former name, still accepted.
         '''
         if parser not in ('odycy', 'stoicheia'):
             raise ValueError(f"parser must be 'odycy' or 'stoicheia', not {parser!r}")
@@ -126,7 +131,11 @@ class Macronizer:
         self.unicode = unicode
         self.debug = debug
         self.doc_from_file = doc_from_file
-        self.no_hypotactic = no_hypotactic
+        if no_hypotactic is not None:
+            warnings.warn("no_hypotactic is deprecated: the verse lexicon is now Metron's; use no_metron",
+                          DeprecationWarning, stacklevel=2)
+            no_metron = no_hypotactic
+        self.no_metron = no_metron
         self.custom_doc = custom_doc
         self.lowercase = lowercase
             
@@ -157,18 +166,18 @@ class Macronizer:
         else:
             return word
     
-    def hypotactic(self, word):
+    def metron(self, word):
         '''
-        >>> hypotactic('ἀγαθῆς')
+        >>> metron('ἀγαθῆς')
         >>> ἀ^γα^θῆς
         '''
-        if self.no_hypotactic:
+        if self.no_metron:
             return word
 
         word = word.replace('^', '').replace('_', '')
         word = normalize_word(word)
 
-        macronized = hypotactic.get(word)
+        macronized = metron.get(word)
         
         if macronized:
             macronized = demacronize_diphthong(macronized)
@@ -178,7 +187,7 @@ class Macronizer:
     def macronize(self, text, genre='prose', diagnostics_tag=None):
         """
         Macronization is a modular and recursive process comprised of the following 13 steps, 
-        with the high-trust db modules first, then the algorithmic modules, the recursive ones and finally the hypotactic db module:
+        with the high-trust db modules first, then the algorithmic modules, the recursive ones and finally the metron db module:
             
             [custom]
             [wiktionary]
@@ -195,11 +204,11 @@ class Macronizer:
             [oxytonizing recursion]
             [decapitalization recursion]
 
-            [hypotactic]
+            [metron]
             [accent rules] (re-applied in overwrite mode as a sanity check)
 
         Accent rules relies on the output of the other modules for optimal performance.
-        Hypotactic has special safety measures in place; refer to it's docstring below. 
+        Metron has special safety measures in place; refer to its docstring below. 
         My design goal is that it should be easy for the "power user" to change the order of the other modules, and to graft in new ones.
 
         Diagnostics written to diagnostics/ (relative to the working directory) for every call:
@@ -233,7 +242,7 @@ class Macronizer:
         oxytonization_results = []
         decapitalization_results = []
         
-        hypotactic_results = []
+        metron_results = []
 
         credits = [] # (module, dichrona resolved) for the top-level token being macronized
 
@@ -724,27 +733,28 @@ class Macronizer:
                     else:
                         logging.debug(f'\t❌ Decapitalization did not help')
 
-            ###############################
-            # HYPOTACTIC (SPECIAL SAFETY) #
-            ###############################
+            ###########################
+            # METRON (SPECIAL SAFETY) #
+            ###########################
 
             '''
-            Hypotactic is the wildest of the databases, because it is culled directly from verse. 
+            Metron is the wildest of the databases, because it is culled directly from verse (lengths shown by the
+            metre, so poetic and dialect lengths come with it).
             To minimize bugs, the safety-net idea here is that
-                1) hypotactic is the last module so that fully macronized tokens will not reach it,
-                2) the merge is done with precedence='old' so that hypotactic does not overwrite any previous macronization, 
+                1) metron is the last module so that fully macronized tokens will not reach it,
+                2) the merge is done with precedence='old' so that metron does not overwrite any previous macronization, 
                 3) bugs like θύ^ελλα_ν should be allowed to be corrected by an extra final accent-rule call.
             '''
 
             old_macronized_token = macronized_token
-            hypotactic_token = self.hypotactic(macronized_token)
-            macronized_token = merge_or_overwrite_markup(hypotactic_token, macronized_token, precedence='old')
+            metron_token = self.metron(macronized_token)
+            macronized_token = merge_or_overwrite_markup(metron_token, macronized_token, precedence='old')
             if count_dichrona_in_open_syllables(macronized_token) < count_dichrona_in_open_syllables(old_macronized_token):
-                hypotactic_results.append(macronized_token)
-                credit('hypotactic', old_macronized_token, macronized_token, recursion_depth)
-                logging.debug(f'\t✅ Hypotactic helped: {old_macronized_token} => {macronized_token}, with {count_dichrona_in_open_syllables(macronized_token)} left')
+                metron_results.append(macronized_token)
+                credit('metron', old_macronized_token, macronized_token, recursion_depth)
+                logging.debug(f'\t✅ Metron helped: {old_macronized_token} => {macronized_token}, with {count_dichrona_in_open_syllables(macronized_token)} left')
             else:
-                logging.debug(f'\t❌ Hypotactic did not help')
+                logging.debug(f'\t❌ Metron did not help')
 
             old_macronized_token = macronized_token
             accent_rules_token = self.apply_accentuation_rules(macronized_token) # accent rules benefit from earlier macronization
@@ -828,7 +838,7 @@ class Macronizer:
             "oxytonization_results": oxytonization_results,
             "decapitalization_results": decapitalization_results,
 
-            "hypotactic_results": hypotactic_results,
+            "metron_results": metron_results,
         }
 
         self.module_counts = {name.removesuffix("_results"): len(result_list) for name, result_list in results_dict.items()} # for callers that aggregate across calls
