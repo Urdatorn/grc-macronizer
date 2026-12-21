@@ -125,7 +125,7 @@ class Macronizer:
         stoicheia_parser.py) for tokens, lemmas, POS and morphology.
         no_metron: leave out the verse lexicons (Metron). no_hypotactic is its former name, still accepted.
         The genre is given to macronize(): genre='epic' (Homer, Hesiod, the Hymns, Apollonius and all later
-        epic and elegiac diction) looks words up in the epic lexicon first, any other genre in the non-epic one.
+        epic and elegiac diction) looks words up in the epic lexicon only, any other genre in the non-epic one only.
         '''
         if parser not in ('odycy', 'stoicheia'):
             raise ValueError(f"parser must be 'odycy' or 'stoicheia', not {parser!r}")
@@ -173,8 +173,8 @@ class Macronizer:
     
     def metron(self, word, genre='prose'):
         '''
-        Lengths from the verse lexicon of the text's genre: the epic lexicon for genre='epic', else the
-        non-epic one. Positions that lexicon leaves unmarked are filled from the other one.
+        Lengths from the verse lexicon of the text's genre only: the epic lexicon for genre='epic', else the
+        non-epic one. The other lexicon is never consulted (precision before recall).
 
         >>> metron('ἀγαθῆς')
         >>> ἀ^γα^θῆς
@@ -185,8 +185,7 @@ class Macronizer:
         word = word.replace('^', '').replace('_', '')
         word = normalize_word(word)
 
-        first, second = (metron_epic, metron) if genre == 'epic' else (metron, metron_epic)
-        macronized = merge_or_overwrite_markup(second.get(word), first.get(word), precedence='old')
+        macronized = (metron_epic if genre == 'epic' else metron).get(word)
         
         if macronized:
             macronized = demacronize_diphthong(macronized)
