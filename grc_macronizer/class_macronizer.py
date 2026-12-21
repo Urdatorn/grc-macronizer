@@ -79,9 +79,12 @@ lsj_keys_set = {only_bases(key) for key in lsj_keys}
 
 # Metron (huggingface.co/datasets/Urdatorn/metron): word forms with the lengths their verse attestations
 # show, built by scripts/metron/build_metron_lexicon.py; it replaces the older lexicon culled from Hypotactic.
-metron_path = files("grc_macronizer.db").joinpath("metron.pkl")
-with metron_path.open("rb") as f:
+# Two lexicons: metron.pkl from non-epic verse (drama, lyric, iambi), the default, and metron_epic.pkl from
+# epic diction (hexameters and elegiacs, metrical lengthening included: ἀ_θάνατος), used with genre='epic'.
+with files("grc_macronizer.db").joinpath("metron.pkl").open("rb") as f:
     metron = pickle.load(f)
+with files("grc_macronizer.db").joinpath("metron_epic.pkl").open("rb") as f:
+    metron_epic = pickle.load(f)
 
 #######################
 # --- Main class ---  #
@@ -120,7 +123,9 @@ class Macronizer:
         '''
         parser: 'odycy' (default) or 'stoicheia' (Ericu950/Stoicheia-tagger-parser, see
         stoicheia_parser.py) for tokens, lemmas, POS and morphology.
-        no_metron: leave out the verse lexicon (Metron). no_hypotactic is its former name, still accepted.
+        no_metron: leave out the verse lexicons (Metron). no_hypotactic is its former name, still accepted.
+        The genre is given to macronize(): genre='epic' (Homer, Hesiod, the Hymns, Apollonius and all later
+        epic and elegiac diction) looks words up in the epic lexicon first, any other genre in the non-epic one.
         '''
         if parser not in ('odycy', 'stoicheia'):
             raise ValueError(f"parser must be 'odycy' or 'stoicheia', not {parser!r}")
@@ -166,8 +171,11 @@ class Macronizer:
         else:
             return word
     
-    def metron(self, word):
+    def metron(self, word, genre='prose'):
         '''
+        Lengths from the verse lexicon of the text's genre: the epic lexicon for genre='epic', else the
+        non-epic one. Positions that lexicon leaves unmarked are filled from the other one.
+
         >>> metron('ἀγαθῆς')
         >>> ἀ^γα^θῆς
         '''
@@ -177,7 +185,8 @@ class Macronizer:
         word = word.replace('^', '').replace('_', '')
         word = normalize_word(word)
 
-        macronized = metron.get(word)
+        first, second = (metron_epic, metron) if genre == 'epic' else (metron, metron_epic)
+        macronized = merge_or_overwrite_markup(second.get(word), first.get(word), precedence='old')
         
         if macronized:
             macronized = demacronize_diphthong(macronized)
@@ -747,7 +756,7 @@ class Macronizer:
             '''
 
             old_macronized_token = macronized_token
-            metron_token = self.metron(macronized_token)
+            metron_token = self.metron(macronized_token, genre)
             macronized_token = merge_or_overwrite_markup(metron_token, macronized_token, precedence='old')
             if count_dichrona_in_open_syllables(macronized_token) < count_dichrona_in_open_syllables(old_macronized_token):
                 metron_results.append(macronized_token)

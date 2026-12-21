@@ -1,6 +1,11 @@
-"""Build grc_macronizer/db/metron.pkl, the verse lexicon of vowel lengths, from the Metron dataset.
+"""Build the verse lexicons of vowel lengths from the Metron dataset: grc_macronizer/db/metron.pkl (non-epic verse,
+the default) and grc_macronizer/db/metron_epic.pkl (epic diction, used with genre='epic').
 
     python3 scripts/metron/build_metron_lexicon.py METRON.parquet NORMA_DIR [--report report.tsv]
+
+Epic: every line in dactylic hexameter or elegiac pentameter (Homer, Hesiod, the Homeric Hymns, Apollonius,
+Callimachus, Theocritus, Aratus, Nicander, Oppian, Quintus, Nonnus, Colluthus, Tryphiodorus, the elegists, and the
+hexameter oracles of comedy). Non-epic: all other lines (drama, Pindar, Lycophron, iambic and lyric metres).
 
 METRON.parquet: data/metron.parquet of the Metron dataset (huggingface.co/datasets/Urdatorn/metron).
 NORMA_DIR: a clone of the Norma benchmark (huggingface.co/datasets/Urdatorn/norma); every Metron line whose
@@ -15,11 +20,12 @@ Skipped as no evidence:
 - a vowel followed by a vowel, in the word or across a word boundary (correption, hiatus, digamma);
 - a heavy open syllable followed by two consonants or ζ ξ ψ (weight by position where a division left the
   syllable open);
-- in dactylic verse, a heavy open syllable followed by two light syllables of the same word (metrical
-  lengthening: ἀθάνατος);
+- in the non-epic lexicon only, in dactylic lyric, a heavy open syllable followed by two light syllables of the
+  same word (metrical lengthening: ἀθάνατος). The epic lexicon keeps such lengths (ἀ_θάνατος), since in epic the
+  vowel is long as the verse has it;
 - a vowel with a circumflex or an iota subscript (long anyway), and every vowel of a syllable with more than
   one vowel (diphthongs, synizesis).
-A length goes into the lexicon if every attestation of the form agrees, or if at least 10 attestations agree
+The two lexicons are built separately. A length goes into a lexicon if every attestation of the form agrees, or if at least 10 attestations agree
 and at most 5% disagree (Διόνυσον: 86 long, 1 short); other disputed positions are left out (--report lists them).
 """
 import argparse
@@ -161,7 +167,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("metron")
     ap.add_argument("norma")
-    ap.add_argument("--out", default=str(Path(__file__).resolve().parents[2] / "grc_macronizer/db/metron.pkl"))
+    db = Path(__file__).resolve().parents[2] / "grc_macronizer/db"
+    ap.add_argument("--out", default=str(db / "metron.pkl"))
+    ap.add_argument("--out-epic", default=str(db / "metron_epic.pkl"))
     ap.add_argument("--report")
     a = ap.parse_args()
 
@@ -176,14 +184,22 @@ def main():
         (dropped if overlaps_norma(letters_key(r["text"]), nkeys, grams) else kept).append(r)
     print(f"{len(rows)} Metron lines; {len(dropped)} overlap Norma and are left out")
 
+    for epic, out in ((False, a.out), (True, a.out_epic)):
+        lines = [r for r in kept if is_epic(r["meter"]) == epic]
+        print(f"{'epic' if epic else 'non-epic'}: {len(lines)} lines")
+        build(lines, epic, out, a.report and a.report.replace(".tsv", "") + ("_epic" if epic else "") + ".tsv")
+
+
+def is_epic(meter):
+    return (meter or "") in ("dactylic hexameter", "elegiac pentameter")
+
+
+def build(lines, epic, out_path, report):
     votes = collections.defaultdict(lambda: collections.defaultdict(collections.Counter))
-    forms = {}
-    for r in kept:
-        dactylic = bool(re.search(r"hexameter|pentameter|dactyl|(^|[\s_])\d*\s?da\d*($|[\s_])", r["meter"] or ""))
+    for r in lines:
+        dactylic = not epic and bool(re.search(r"hexameter|pentameter|dactyl|(^|[\s_])\d*\s?da\d*($|[\s_])", r["meter"] or ""))
         for word, wi, mark in evidence(r["text"], r["syllables"], r["hidden_lengths"], r["hidden_sources"], dactylic):
-            key = normalize_word(word)
-            forms.setdefault(key, word)
-            votes[key][wi][mark] += 1
+            votes[normalize_word(word)][wi][mark] += 1
 
     lexicon, disputed = {}, []
     for key, pos in votes.items():
@@ -205,12 +221,12 @@ def main():
                     out.append(marks[li])
                 li += 1
         lexicon[key] = "".join(out)
-    with open(a.out, "wb") as f:
+    with open(out_path, "wb") as f:
         pickle.dump(lexicon, f)
     nmarks = sum(v.count("^") + v.count("_") for v in lexicon.values())
-    print(f"{len(lexicon)} word forms, {nmarks} lengths -> {a.out}; {len(disputed)} disputed positions left out")
-    if a.report:
-        with open(a.report, "w", encoding="utf8") as f:
+    print(f"  {len(lexicon)} word forms, {nmarks} lengths -> {out_path}; {len(disputed)} disputed positions left out")
+    if report:
+        with open(report, "w", encoding="utf8") as f:
             f.write("form\tletter\tvotes\n")
             for key, wi, c in sorted(disputed):
                 f.write(f"{key}\t{wi}\t{c}\n")

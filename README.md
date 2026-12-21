@@ -53,6 +53,8 @@ for line in output_split[:500]:
     print(line)
 ```
 
+For epic diction (Homer, Hesiod, the Homeric Hymns, Apollonius Rhodius and all later hexameter and elegiac poets), pass `genre='epic'`: `macronizer.macronize(text, genre='epic')`. The verse lexicon then takes the lengths of epic verse first, metrical lengthening included (ἀ_θάνατος), and the lengths of drama and lyric otherwise; for any other genre it is the other way round.
+
 Note that if you have a newer spaCy pipeline for Ancient Greek, it is easy to substitute it for odyCy. Indeed, the *rest of the software has no legacy dependencies and should run with the latest python*.
 
 # Machine Learning
