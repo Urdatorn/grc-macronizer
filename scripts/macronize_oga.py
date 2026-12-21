@@ -27,7 +27,7 @@ from grc_utils import count_dichrona_in_open_syllables, lower_grc, vowel
 
 CHUNK_SIZE = 1000
 make_prints = False
-no_hypotactic = True # Now trying with Hypotactic again
+no_metron = True
 lowercase = True
 
 #########################
@@ -83,7 +83,7 @@ batch_nr = args.input_file.split('_')[-1].split('.')[0]
 
 signal.signal(signal.SIGINT, signal_handler)
 
-macronizer = Macronizer(make_prints=make_prints, doc_from_file=False, no_hypotactic=no_hypotactic, lowercase=lowercase)
+macronizer = Macronizer(make_prints=make_prints, doc_from_file=False, no_metron=no_metron, lowercase=lowercase)
 
 print(f"###########################################")
 print(f"### Macronizing OGA batch {batch_nr}... ###")

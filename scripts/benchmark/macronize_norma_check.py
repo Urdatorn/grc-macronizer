@@ -40,7 +40,7 @@ else:
     wordform_stoplist = set()
 
 # ---------- Macronizer ----------
-macronizer = Macronizer(no_hypotactic=True, make_prints=False)
+macronizer = Macronizer(no_metron=True, make_prints=False)
 
 files = sorted([
     f for f in os.listdir(base_dir)
